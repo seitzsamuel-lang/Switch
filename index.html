@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Switch – Portverwaltung</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #1a1a2e;
+      color: #fff;
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+    }
+    header h1 { font-size: 1.3rem; font-weight: 600; }
+    header span { font-size: .85rem; color: #a0aec0; }
+
+    .toolbar {
+      padding: .75rem 2rem;
+      background: #fff;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      gap: .75rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .toolbar label { font-size: .85rem; color: #4a5568; }
+    .toolbar input[type=text] {
+      padding: .4rem .7rem;
+      border: 1px solid #cbd5e0;
+      border-radius: 6px;
+      font-size: .85rem;
+      outline: none;
+    }
+    .toolbar input[type=text]:focus { border-color: #4299e1; box-shadow: 0 0 0 2px #bee3f8; }
+
+    .btn {
+      padding: .4rem .9rem;
+      border: none;
+      border-radius: 6px;
+      font-size: .82rem;
+      cursor: pointer;
+      font-weight: 500;
+      transition: filter .15s;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn-primary  { background: #4299e1; color: #fff; }
+    .btn-success  { background: #48bb78; color: #fff; }
+    .btn-danger   { background: #fc8181; color: #fff; }
+    .btn-ghost    { background: #e2e8f0; color: #4a5568; }
+    .btn-sm       { padding: .25rem .6rem; font-size: .78rem; }
+
+    .main { padding: 1.5rem 2rem; overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      font-size: .85rem;
+    }
+    thead tr { background: #2d3748; color: #e2e8f0; }
+    th { padding: .65rem .85rem; text-align: left; font-weight: 600; white-space: nowrap; }
+    td { padding: .55rem .85rem; border-bottom: 1px solid #edf2f7; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f7fafc; }
+    tr.editing td { background: #ebf8ff; }
+
+    td input, td select {
+      padding: .3rem .5rem;
+      border: 1px solid #cbd5e0;
+      border-radius: 5px;
+      font-size: .82rem;
+      width: 100%;
+      outline: none;
+    }
+    td input:focus, td select:focus { border-color: #4299e1; box-shadow: 0 0 0 2px #bee3f8; }
+
+    .badge {
+      display: inline-block;
+      padding: .15rem .5rem;
+      border-radius: 9999px;
+      font-size: .75rem;
+      font-weight: 600;
+    }
+    .badge-up      { background: #c6f6d5; color: #276749; }
+    .badge-down    { background: #fed7d7; color: #9b2c2c; }
+    .badge-enabled { background: #bee3f8; color: #2b6cb0; }
+    .badge-disabled{ background: #e2e8f0; color: #718096; }
+
+    .actions { display: flex; gap: .4rem; }
+    .port-num { font-weight: 700; color: #4299e1; }
+
+    .no-results { text-align: center; padding: 2rem; color: #a0aec0; }
+
+    @media (max-width: 700px) {
+      .main { padding: .75rem; }
+      th, td { padding: .45rem .5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="5" width="20" height="14" rx="2"/>
+    <line x1="6" y1="9" x2="6" y2="15"/><line x1="9" y1="9" x2="9" y2="15"/>
+    <line x1="12" y1="9" x2="12" y2="15"/><line x1="15" y1="9" x2="15" y2="15"/>
+    <line x1="18" y1="9" x2="18" y2="15"/>
+  </svg>
+  <div>
+    <h1>Switch – Portverwaltung</h1>
+    <span id="switchName">Switch-01 &nbsp;|&nbsp; 48-Port Managed Switch</span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <label for="search">Suche:</label>
+  <input type="text" id="search" placeholder="Port, Name, VLAN …" oninput="filterPorts()" />
+  <button class="btn btn-ghost" onclick="editAll()">Alle bearbeiten</button>
+  <button class="btn btn-success" onclick="saveAll()">Alle speichern</button>
+  <button class="btn btn-ghost" onclick="cancelAll()">Abbrechen</button>
+  <span style="margin-left:auto;font-size:.8rem;color:#718096;" id="counter"></span>
+</div>
+
+<div class="main">
+  <table id="portTable">
+    <thead>
+      <tr>
+        <th>Port</th>
+        <th>Name / Beschreibung</th>
+        <th>VLAN</th>
+        <th>Geschwindigkeit</th>
+        <th>Duplex</th>
+        <th>Link-Status</th>
+        <th>Admin-Status</th>
+        <th>Aktionen</th>
+      </tr>
+    </thead>
+    <tbody id="portBody"></tbody>
+  </table>
+  <p class="no-results" id="noResults" style="display:none;">Keine Ports gefunden.</p>
+</div>
+
+<script>
+// ── Initialdata ───────────────────────────────────────────────────────────────
+const SPEEDS   = ['10 Mbps','100 Mbps','1 Gbps','2.5 Gbps','10 Gbps','Auto'];
+const DUPLEXES = ['Full','Half','Auto'];
+const PORT_COUNT = 48;
+
+function makePorts(n) {
+  const ports = [];
+  for (let i = 1; i <= n; i++) {
+    ports.push({
+      id:      i,
+      name:    '',
+      vlan:    1,
+      speed:   'Auto',
+      duplex:  'Auto',
+      link:    Math.random() > 0.4 ? 'up' : 'down',
+      admin:   'enabled',
+      editing: false,
+    });
+  }
+  return ports;
+}
+
+let ports = makePorts(PORT_COUNT);
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function portLabel(p) { return `Gi0/${p.id}`; }
+
+function val(id) { return document.getElementById(id)?.value ?? ''; }
+
+function getRowData(id) {
+  return {
+    name:  val(`name-${id}`),
+    vlan:  parseInt(val(`vlan-${id}`), 10) || 1,
+    speed: val(`speed-${id}`),
+    duplex:val(`duplex-${id}`),
+    admin: val(`admin-${id}`),
+  };
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function render() {
+  const q   = document.getElementById('search').value.toLowerCase();
+  const body = document.getElementById('portBody');
+  body.innerHTML = '';
+
+  let shown = 0;
+  ports.forEach(p => {
+    const label = portLabel(p);
+    const match = !q
+      || label.toLowerCase().includes(q)
+      || p.name.toLowerCase().includes(q)
+      || String(p.vlan).includes(q)
+      || p.speed.toLowerCase().includes(q);
+
+    if (!match) return;
+    shown++;
+
+    const tr = document.createElement('tr');
+    if (p.editing) tr.classList.add('editing');
+
+    if (p.editing) {
+      tr.innerHTML = `
+        <td class="port-num">${label}</td>
+        <td><input id="name-${p.id}"  value="${esc(p.name)}"  placeholder="Beschreibung" /></td>
+        <td><input id="vlan-${p.id}"  value="${p.vlan}"       type="number" min="1" max="4094" style="width:70px"/></td>
+        <td>
+          <select id="speed-${p.id}">
+            ${SPEEDS.map(s => `<option${s===p.speed?' selected':''}>${s}</option>`).join('')}
+          </select>
+        </td>
+        <td>
+          <select id="duplex-${p.id}">
+            ${DUPLEXES.map(d => `<option${d===p.duplex?' selected':''}>${d}</option>`).join('')}
+          </select>
+        </td>
+        <td><span class="badge badge-${p.link}">${p.link}</span></td>
+        <td>
+          <select id="admin-${p.id}">
+            <option${p.admin==='enabled' ?' selected':''}>enabled</option>
+            <option${p.admin==='disabled'?' selected':''}>disabled</option>
+          </select>
+        </td>
+        <td class="actions">
+          <button class="btn btn-success btn-sm" onclick="savePort(${p.id})">Speichern</button>
+          <button class="btn btn-ghost   btn-sm" onclick="cancelPort(${p.id})">Abbrechen</button>
+        </td>`;
+    } else {
+      tr.innerHTML = `
+        <td class="port-num">${label}</td>
+        <td>${esc(p.name) || '<span style="color:#a0aec0">—</span>'}</td>
+        <td>${p.vlan}</td>
+        <td>${p.speed}</td>
+        <td>${p.duplex}</td>
+        <td><span class="badge badge-${p.link}">${p.link}</span></td>
+        <td><span class="badge badge-${p.admin}">${p.admin}</span></td>
+        <td class="actions">
+          <button class="btn btn-primary btn-sm" onclick="editPort(${p.id})">Bearbeiten</button>
+        </td>`;
+    }
+
+    body.appendChild(tr);
+  });
+
+  document.getElementById('noResults').style.display = shown ? 'none' : '';
+  document.getElementById('counter').textContent = `${shown} / ${ports.length} Ports`;
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+function editPort(id) {
+  const p = ports.find(x => x.id === id);
+  if (p) { p.editing = true; render(); }
+}
+
+function savePort(id) {
+  const p = ports.find(x => x.id === id);
+  if (!p) return;
+  Object.assign(p, getRowData(id), { editing: false });
+  render();
+}
+
+function cancelPort(id) {
+  const p = ports.find(x => x.id === id);
+  if (p) { p.editing = false; render(); }
+}
+
+function editAll() {
+  // Fix: make ALL ports editable, not just those currently visible after filter
+  ports.forEach(p => { p.editing = true; });
+  // Clear filter so all ports are shown while editing
+  document.getElementById('search').value = '';
+  render();
+}
+
+function saveAll() {
+  ports.forEach(p => {
+    if (p.editing) {
+      const el = document.getElementById(`name-${p.id}`);
+      if (el) Object.assign(p, getRowData(p.id));
+      p.editing = false;
+    }
+  });
+  render();
+}
+
+function cancelAll() {
+  ports.forEach(p => { p.editing = false; });
+  render();
+}
+
+function filterPorts() { render(); }
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
